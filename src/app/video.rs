@@ -118,7 +118,7 @@ fn ffmpeg_missing(tool: &str, e: std::io::Error) -> String {
 }
 
 fn probe(input: &Path) -> Result<ProbeInfo, String> {
-    let out = Command::new("ffprobe")
+    let out = ff_command("ffprobe")
         .args(["-v", "error", "-select_streams", "v:0", "-show_entries"])
         .arg("stream=avg_frame_rate,r_frame_rate,nb_frames:format=duration")
         .args(["-of", "default=noprint_wrappers=1"])
@@ -157,13 +157,26 @@ fn probe(input: &Path) -> Result<ProbeInfo, String> {
     })
 }
 
+/// Spawns ffmpeg tools without flashing a console window on Windows.
+fn ff_command(program: &str) -> Command {
+    #[allow(unused_mut)]
+    let mut cmd = Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}
+
 fn spawn_decoder(
     input: &Path,
     resolution: u32,
     fps: &str,
     max_seconds: Option<f32>,
 ) -> Result<Child, String> {
-    let mut cmd = Command::new("ffmpeg");
+    let mut cmd = ff_command("ffmpeg");
     cmd.args(["-v", "error", "-nostdin"]);
     if let Some(secs) = max_seconds {
         cmd.args(["-t", &secs.to_string()]);
@@ -194,7 +207,7 @@ fn spawn_encoder(
         .unwrap_or_default();
     let keep_audio = keep_audio && ext != "gif";
 
-    let mut cmd = Command::new("ffmpeg");
+    let mut cmd = ff_command("ffmpeg");
     cmd.args(["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24"])
         .args([
             "-s",
