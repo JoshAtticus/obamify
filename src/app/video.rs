@@ -157,7 +157,12 @@ fn probe(input: &Path) -> Result<ProbeInfo, String> {
     })
 }
 
-fn spawn_decoder(input: &Path, resolution: u32, max_seconds: Option<f32>) -> Result<Child, String> {
+fn spawn_decoder(
+    input: &Path,
+    resolution: u32,
+    fps: &str,
+    max_seconds: Option<f32>,
+) -> Result<Child, String> {
     let mut cmd = Command::new("ffmpeg");
     cmd.args(["-v", "error", "-nostdin"]);
     if let Some(secs) = max_seconds {
@@ -165,9 +170,9 @@ fn spawn_decoder(input: &Path, resolution: u32, max_seconds: Option<f32>) -> Res
     }
     cmd.arg("-i")
         .arg(input)
-        .args(["-an", "-sn", "-vf"])
+        .args(["-map", "0:v:0", "-vf"])
         .arg(format!(
-            "crop='min(iw,ih)':'min(iw,ih)',scale={resolution}:{resolution}:flags=area"
+            "fps={fps},crop='min(iw,ih)':'min(iw,ih)',scale={resolution}:{resolution}:flags=area"
         ))
         .args(["-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
         .stdin(Stdio::null())
@@ -202,11 +207,14 @@ fn spawn_encoder(
     if keep_audio {
         cmd.arg("-i")
             .arg(input)
-            .args(["-map", "0:v", "-map", "1:a?", "-shortest"]);
+            .args(["-map", "0:v", "-map", "1:a?", "-af", "apad", "-shortest"]);
     }
     match ext.as_str() {
         "gif" => {
-            cmd.args(["-vf", "split[a][b];[a]palettegen[p];[b][p]paletteuse"]);
+            cmd.args([
+                "-vf",
+                "split[a][b];[a]palettegen=stats_mode=single[p];[b][p]paletteuse=new=1",
+            ]);
         }
         "webm" => {
             cmd.args(["-c:v", "libvpx-vp9", "-crf", "30", "-b:v", "0"])
@@ -225,6 +233,22 @@ fn spawn_encoder(
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
     cmd.spawn().map_err(|e| ffmpeg_missing("ffmpeg", e))
+}
+
+fn same_file(a: &Path, b: &Path) -> bool {
+    match (a.canonicalize(), b.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
+    }
+}
+
+/// Temporary file next to `output` (same extension, so ffmpeg picks the same format).
+fn partial_path(output: &Path) -> PathBuf {
+    let name = output
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    output.with_file_name(format!(".obamify-partial-{name}"))
 }
 
 fn collect_stderr(child: &mut Child) -> std::thread::JoinHandle<String> {
@@ -579,9 +603,14 @@ pub fn process_video(
     };
     let (target, weights) = load_target(settings)?;
 
-    let mut decoder = spawn_decoder(input, res, settings.max_seconds)?;
+    if same_file(input, output) {
+        return Err("output file must be different from the input file".into());
+    }
+    let partial = partial_path(output);
+
+    let mut decoder = spawn_decoder(input, res, &info.fps, settings.max_seconds)?;
     let decoder_err = collect_stderr(&mut decoder);
-    let mut encoder = spawn_encoder(input, output, out_size, &info.fps, settings.keep_audio)?;
+    let mut encoder = spawn_encoder(input, &partial, out_size, &info.fps, settings.keep_audio)?;
     let encoder_err = collect_stderr(&mut encoder);
     let mut dec_out = decoder.stdout.take().unwrap();
     let mut enc_in: Option<ChildStdin> = encoder.stdin.take();
@@ -616,16 +645,21 @@ pub fn process_video(
                 return Err(format!("ffmpeg decoding failed: {}", dec_err.trim()));
             }
             if !enc_status.map(|s| s.success()).unwrap_or(false) {
+                let _ = std::fs::remove_file(&partial);
                 return Err(format!("ffmpeg encoding failed: {}", enc_err.trim()));
             }
+            std::fs::rename(&partial, output).map_err(|e| {
+                let _ = std::fs::remove_file(&partial);
+                format!("failed to save {}: {e}", output.display())
+            })?;
             Ok(VideoOutcome::Done)
         }
         Ok(VideoOutcome::Cancelled) => {
-            let _ = std::fs::remove_file(output);
+            let _ = std::fs::remove_file(&partial);
             Ok(VideoOutcome::Cancelled)
         }
         Err(e) => {
-            let _ = std::fs::remove_file(output);
+            let _ = std::fs::remove_file(&partial);
             let detail = [dec_err.trim(), enc_err.trim()]
                 .into_iter()
                 .filter(|s| !s.is_empty())
