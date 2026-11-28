@@ -177,17 +177,16 @@ fn spawn_decoder(
     max_seconds: Option<f32>,
 ) -> Result<Child, String> {
     let mut cmd = ff_command("ffmpeg");
-    cmd.args(["-v", "error", "-nostdin"]);
-    if let Some(secs) = max_seconds {
-        cmd.args(["-t", &secs.to_string()]);
-    }
-    cmd.arg("-i")
+    cmd.args(["-v", "error", "-nostdin", "-i"])
         .arg(input)
         .args(["-map", "0:v:0", "-vf"])
         .arg(format!(
             "fps={fps},crop='min(iw,ih)':'min(iw,ih)',scale={resolution}:{resolution}:flags=area"
-        ))
-        .args(["-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
+        ));
+    if let Some(secs) = max_seconds {
+        cmd.args(["-t", &secs.to_string()]);
+    }
+    cmd.args(["-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
