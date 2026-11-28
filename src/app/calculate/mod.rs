@@ -24,7 +24,7 @@ use pathfinding::prelude::Weights;
 use serde::{Deserialize, Serialize};
 
 #[inline(always)]
-fn heuristic(
+pub(crate) fn heuristic(
     apos: (u16, u16),
     bpos: (u16, u16),
     a: (u8, u8, u8),
