@@ -29,7 +29,7 @@ obamify video input.mp4 -m mosh --cycle 4         # alternate between obama and 
 obamify video --help                              # all options
 ```
 
-Videos are cropped to a square. Output can be `.mp4`, `.mov`, `.webm` or `.gif`, and audio is kept unless you pass `--no-audio`. [ffmpeg](https://ffmpeg.org/download.html) (`ffmpeg` and `ffprobe`) must be installed and on your `PATH`.
+Videos are cropped to a square. Output can be `.mp4`, `.mov`, `.webm` or `.gif`, and audio is kept unless you pass `--no-audio`. [ffmpeg](https://ffmpeg.org/download.html) (`ffmpeg` and `ffprobe`) must be installed and on your `PATH`. On Windows: `winget install Gyan.FFmpeg`, macOS: `brew install ffmpeg`, Linux: your package manager (`apt install ffmpeg`).
 
 # Installations
 
