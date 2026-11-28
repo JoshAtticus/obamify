@@ -57,6 +57,9 @@ pub(crate) struct GuiState {
     error_message: Option<String>,
 
     has_obamified_once: bool,
+
+    #[cfg(not(target_arch = "wasm32"))]
+    video: super::video_gui::VideoGui,
 }
 
 impl GuiState {
@@ -84,6 +87,8 @@ impl GuiState {
             current_preset,
             error_message: None,
             has_obamified_once,
+            #[cfg(not(target_arch = "wasm32"))]
+            video: Default::default(),
         }
     }
 
@@ -523,6 +528,16 @@ impl App for ObamifyApp {
                                     }
                                 }
                             });
+                            ui.separator();
+
+                            #[cfg(not(target_arch = "wasm32"))]
+                            if ui
+                                .button("obamify video")
+                                .on_hover_text("obamify every frame of a video, or datamosh it into obama")
+                                .clicked()
+                            {
+                                self.gui.video.open = true;
+                            }
                             ui.separator();
 
                             if ui
@@ -992,6 +1007,9 @@ impl App for ObamifyApp {
                     },
                 );
             });
+        #[cfg(not(target_arch = "wasm32"))]
+        self.gui.video.show(ctx);
+
         #[cfg(not(target_arch = "wasm32"))]
         if matches!(self.gui.mode, GuiMode::Draw) {
             let number_keys = [

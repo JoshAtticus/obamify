@@ -6,6 +6,12 @@
 fn main() -> eframe::Result {
     env_logger::init(); // Log to stderr (if you run with `RUST_LOG=debug`).
 
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("video") {
+        attach_parent_console();
+        std::process::exit(obamify::video_cli_main(&args[1..]));
+    }
+
     let native_options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1024.0, 1024.0])
@@ -127,4 +133,19 @@ pub fn main() {
     web_sys::console::warn_1(
         &"Unknown global (not Window / not DedicatedWorkerGlobalScope)".into(),
     );
+}
+
+/// Release builds use the Windows GUI subsystem, so attach to the terminal for CLI output.
+#[cfg(not(target_arch = "wasm32"))]
+fn attach_parent_console() {
+    #[cfg(windows)]
+    {
+        unsafe extern "system" {
+            fn AttachConsole(process_id: u32) -> i32;
+        }
+        const ATTACH_PARENT_PROCESS: u32 = u32::MAX;
+        unsafe {
+            AttachConsole(ATTACH_PARENT_PROCESS);
+        }
+    }
 }
