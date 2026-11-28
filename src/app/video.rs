@@ -261,7 +261,13 @@ fn partial_path(output: &Path) -> PathBuf {
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    output.with_file_name(format!(".obamify-partial-{name}"))
+    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let id = COUNTER.fetch_add(1, Ordering::Relaxed);
+    let pid = std::process::id();
+    (0..)
+        .map(|n| output.with_file_name(format!(".obamify-partial-{pid}-{id}-{n}-{name}")))
+        .find(|p| !p.exists())
+        .unwrap()
 }
 
 fn collect_stderr(child: &mut Child) -> std::thread::JoinHandle<String> {
