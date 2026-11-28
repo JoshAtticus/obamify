@@ -256,15 +256,15 @@ fn same_file(a: &Path, b: &Path) -> bool {
 
 /// Temporary file next to `output` (same extension, so ffmpeg picks the same format).
 fn partial_path(output: &Path) -> PathBuf {
-    let name = output
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
+    let ext = output
+        .extension()
+        .map(|e| format!(".{}", e.to_string_lossy()))
         .unwrap_or_default();
     static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let id = COUNTER.fetch_add(1, Ordering::Relaxed);
     let pid = std::process::id();
     (0..)
-        .map(|n| output.with_file_name(format!(".obamify-partial-{pid}-{id}-{n}-{name}")))
+        .map(|n| output.with_file_name(format!(".obamify-partial-{pid}-{id}-{n}{ext}")))
         .find(|p| !p.exists())
         .unwrap()
 }
